@@ -913,7 +913,7 @@ if(caps){const capT=0.0015;const capGeo=new THREE.BoxGeometry(capT,railHm,railWm
 if(EDGE.length){const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.Float32BufferAttribute(EDGE,3));threeTilesGroup.add(new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:0x1a1a1a})));}
 const hGeo=new THREE.CylinderGeometry(hangerRm,hangerRm,hangerHm,8);for(const t of (CL.t24Lines||[])){const tH=carrierHm+hangerHm-0.001;const tGeo=new THREE.CylinderGeometry(hangerRm,hangerRm,tH,8);for(const h of t.hangers){const mesh=new THREE.Mesh(tGeo,mHanger);mesh.position.set(h.x/1000+xOff,railHm+0.001+tH/2,h.y/1000+zOff);threeHangersGroup.add(mesh);}}for(const sseg of perStringerSegments){for(const h of sseg.hangers){const mesh=new THREE.Mesh(hGeo,mHanger);mesh.position.set(h.x/1000+xOff,hangerYCenter,h.y/1000+zOff);threeHangersGroup.add(mesh);}}}
 
-function SR2D(CL){if(!CL)return '';const SR_CLIP='sr-clip-'+(++SR_N);const{L_in,W_in,railW,gap,polygon,perRailSegments,perInsertSegments,perStringerSegments}=CL;const width=640,height=440,padding=60;const s=Math.min((width-2*padding)/L_in,(height-2*padding)/W_in);const drawWidth=L_in*s,drawHeight=W_in*s;const ox=(width-drawWidth)/2,oy=(height-drawHeight)/2;let polySvgPts=null;if(polygon)polySvgPts=polygon.map(p=>[ox+p[0]*s,oy+p[1]*s]);
+function SR2D(CL,showLen){if(!CL)return '';const SR_CLIP='sr-clip-'+(++SR_N);const{L_in,W_in,railW,gap,polygon,perRailSegments,perInsertSegments,perStringerSegments}=CL;const width=640,height=440,padding=60;const s=Math.min((width-2*padding)/L_in,(height-2*padding)/W_in);const drawWidth=L_in*s,drawHeight=W_in*s;const ox=(width-drawWidth)/2,oy=(height-drawHeight)/2;let polySvgPts=null;if(polygon)polySvgPts=polygon.map(p=>[ox+p[0]*s,oy+p[1]*s]);
 const ptsStr=polySvgPts?polySvgPts.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' '):'';
 let svg='<svg width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'" style="max-width:100%;height:auto;background:#f9f9f9;border:1px solid #e0e0e0;">';
 svg+='<defs><clipPath id="'+SR_CLIP+'" clipPathUnits="userSpaceOnUse">'+(polygon?'<polygon points="'+ptsStr+'"/>':'<rect x="'+ox+'" y="'+oy+'" width="'+drawWidth+'" height="'+drawHeight+'"/>')+'</clipPath></defs>';
@@ -928,7 +928,7 @@ for(const r of perRailSegments)svg+=line(r,railPx,railFill);
 for(const r of perRailSegments){const nx=-r.uy,ny=r.ux;for(const side of [-1,1]){const off=side*railW/2;svg+='<line x1="'+(ox+(r.x0+nx*off)*s).toFixed(2)+'" y1="'+(oy+(r.y0+ny*off)*s).toFixed(2)+'" x2="'+(ox+(r.x1+nx*off)*s).toFixed(2)+'" y2="'+(oy+(r.y1+ny*off)*s).toFixed(2)+'" stroke="rgba(0,0,0,.28)" stroke-width="0.6"/>';}}
 if(CL.lip){const lw=Math.max(CL.lip*s,0.8);const off=railW/2-CL.lip/2;for(const r of perRailSegments){const nx=-r.uy*off,ny=r.ux*off;svg+='<line x1="'+(ox+(r.x0+nx)*s).toFixed(2)+'" y1="'+(oy+(r.y0+ny)*s).toFixed(2)+'" x2="'+(ox+(r.x1+nx)*s).toFixed(2)+'" y2="'+(oy+(r.y1+ny)*s).toFixed(2)+'" stroke="rgba(0,0,0,.28)" stroke-width="'+lw.toFixed(2)+'"/>';}}
 for(const r of perInsertSegments)svg+=line(r,insPx,insFill);
-for(const rseg of perRailSegments){const sx0=ox+rseg.x0*s,sy0=oy+rseg.y0*s,sx1=ox+rseg.x1*s,sy1=oy+rseg.y1*s;const deg=Math.atan2(sy1-sy0,sx1-sx0)*180/Math.PI;let acc=0;const pcs=rseg.pieces||[];for(let i=0;i<pcs.length;i++){const piece=pcs[i];const t0=acc/rseg.len,t1=(acc+piece)/rseg.len;const cxa=sx0+(sx1-sx0)*t0,cya=sy0+(sy1-sy0)*t0;const cxb=sx0+(sx1-sx0)*t1,cyb=sy0+(sy1-sy0)*t1;if(i<pcs.length-1){if(false){const lw=Math.max(CL.lip*s,2),rw=Math.max(railW*s*0.96,2);svg+='<g transform="translate('+cxb.toFixed(2)+','+cyb.toFixed(2)+') rotate('+deg.toFixed(2)+')"><rect x="'+(-lw).toFixed(2)+'" y="'+(-rw/2).toFixed(2)+'" width="'+lw.toFixed(2)+'" height="'+rw.toFixed(2)+'" fill="#ffd54f" stroke="#333" stroke-width=".6"/></g>';}else svg+='<circle cx="'+cxb.toFixed(2)+'" cy="'+cyb.toFixed(2)+'" r="3.2" fill="#ffd54f" stroke="#333" stroke-width="1"/>';}const mx=(cxa+cxb)/2,my=(cya+cyb)/2;if(Math.hypot(cxb-cxa,cyb-cya)>26&&railPx>=8&&(Math.abs(rseg.ux)<1e-6||Math.abs(rseg.uy)<1e-6))svg+='<g transform="translate('+mx.toFixed(1)+','+my.toFixed(1)+') rotate('+deg.toFixed(2)+')"><text text-anchor="middle" dy="3" font-size="8.5" font-weight="700" fill="#1a1a2e" style="paint-order:stroke;stroke:#ffffff;stroke-width:2.5px;stroke-linejoin:round;">'+piece+'</text></g>';acc+=piece;}}
+for(const rseg of perRailSegments){const sx0=ox+rseg.x0*s,sy0=oy+rseg.y0*s,sx1=ox+rseg.x1*s,sy1=oy+rseg.y1*s;const deg=Math.atan2(sy1-sy0,sx1-sx0)*180/Math.PI;let acc=0;const pcs=rseg.pieces||[];for(let i=0;i<pcs.length;i++){const piece=pcs[i];const t0=acc/rseg.len,t1=(acc+piece)/rseg.len;const cxa=sx0+(sx1-sx0)*t0,cya=sy0+(sy1-sy0)*t0;const cxb=sx0+(sx1-sx0)*t1,cyb=sy0+(sy1-sy0)*t1;if(i<pcs.length-1){if(false){const lw=Math.max(CL.lip*s,2),rw=Math.max(railW*s*0.96,2);svg+='<g transform="translate('+cxb.toFixed(2)+','+cyb.toFixed(2)+') rotate('+deg.toFixed(2)+')"><rect x="'+(-lw).toFixed(2)+'" y="'+(-rw/2).toFixed(2)+'" width="'+lw.toFixed(2)+'" height="'+rw.toFixed(2)+'" fill="#ffd54f" stroke="#333" stroke-width=".6"/></g>';}else svg+='<circle cx="'+cxb.toFixed(2)+'" cy="'+cyb.toFixed(2)+'" r="3.2" fill="#ffd54f" stroke="#333" stroke-width="1"/>';}const mx=(cxa+cxb)/2,my=(cya+cyb)/2;if(showLen&&Math.hypot(cxb-cxa,cyb-cya)>26&&railPx>=8&&(Math.abs(rseg.ux)<1e-6||Math.abs(rseg.uy)<1e-6))svg+='<g transform="translate('+mx.toFixed(1)+','+my.toFixed(1)+') rotate('+deg.toFixed(2)+')"><text text-anchor="middle" dy="3" font-size="8.5" font-weight="700" fill="#1a1a2e" style="paint-order:stroke;stroke:#ffffff;stroke-width:2.5px;stroke-linejoin:round;">'+piece+'</text></g>';acc+=piece;}}
 for(const t of (CL.t24Lines||[])){const fillT='#'+darkenHex(CL.colorHex,0.72).toString(16).padStart(6,'0');for(const sg of t.segs){const q=(ox+sg.x0*s).toFixed(2)+'" y1="'+(oy+sg.y0*s).toFixed(2)+'" x2="'+(ox+sg.x1*s).toFixed(2)+'" y2="'+(oy+sg.y1*s).toFixed(2);svg+='<line x1="'+q+'" stroke="#8b1a1a" stroke-width="10" stroke-linecap="butt"/><line x1="'+q+'" stroke="'+fillT+'" stroke-width="6" stroke-linecap="butt"/>';const ey=Math.min(sg.y0,sg.y1);const ex=(ey===sg.y0?sg.x0:sg.x1);svg+='<text x="'+(ox+ex*s).toFixed(1)+'" y="'+(oy+ey*s-7).toFixed(1)+'" text-anchor="middle" font-size="9" font-weight="700" fill="#8b1a1a">Т24</text>';}for(const h of t.hangers)svg+='<circle cx="'+(ox+h.x*s).toFixed(2)+'" cy="'+(oy+h.y*s).toFixed(2)+'" r="2.6" fill="#3a4048"/>';}
 for(const sseg of perStringerSegments){for(const sg of sseg.segs){svg+='<line x1="'+(ox+sg.x0*s).toFixed(2)+'" y1="'+(oy+sg.y0*s).toFixed(2)+'" x2="'+(ox+sg.x1*s).toFixed(2)+'" y2="'+(oy+sg.y1*s).toFixed(2)+'" stroke="#4d5866" stroke-width="2" stroke-dasharray="6 3" stroke-linecap="round" opacity=".85"/>';}for(const h of sseg.hangers)svg+='<circle cx="'+(ox+h.x*s).toFixed(2)+'" cy="'+(oy+h.y*s).toFixed(2)+'" r="2.6" fill="#3a4048"/>';}
 svg+='</g>';
@@ -938,8 +938,29 @@ svg+='</svg>';return svg;}
 
 
 const SR = {
-  layoutRoom(room){ const g=room.geo||null; return {isSrail:true, geo:g, L_in:num(room.L_in,g?g.L_in:0), W_in:num(room.W_in,g?g.W_in:0), railW:num(room.railW,100), railH:num(room.railH,10), gap:num(room.gap,0), polygon:room.polygon||null, isPolygon:!!room.polygon}; },
-  scheme(layout){ if(!layout.geo) return '<div style="padding:20px;text-align:center;color:#9aa8b5">Чертёж не сохранён — откройте помещение в калькуляторе S-дизайн и обновите КП</div>'; return SR2D(layout.geo); },
+  layoutRoom(room){ const g=room.geo||null; return {isSrail:true, showLen:!!room._showRailLengths, geo:g, L_in:num(room.L_in,g?g.L_in:0), W_in:num(room.W_in,g?g.W_in:0), railW:num(room.railW,100), railH:num(room.railH,10), gap:num(room.gap,0), polygon:room.polygon||null, isPolygon:!!room.polygon}; },
+  cutHtml(title, cut){
+    if(!cut || !cut.bars || !cut.bars.length) return '';
+    const groups = {};
+    for(const b of cut.bars){ const items = b.items.slice().sort((x,y)=>y-x); const k = b.stock+'|'+items.join('+'); if(!groups[k]) groups[k] = {stock:b.stock, items, waste:b.stock-b.used, n:0}; groups[k].n++; }
+    let h = '<div class="kp-cutting"><div class="kp-cutting-title">'+title+'</div>';
+    for(const k of Object.keys(groups).sort((a,b)=>groups[b].stock-groups[a].stock)){
+      const g = groups[k];
+      h += '<div class="kp-cutting-row"><span class="kp-cutting-meta">'+g.stock+' × '+g.n+':</span><span class="kp-cutting-bar">';
+      for(const it of g.items) h += '<span class="kp-cutting-piece" style="width:'+(it/g.stock*100)+'%" title="'+it+' мм"></span>';
+      if(g.waste>0) h += '<span class="kp-cutting-piece waste" style="width:'+(g.waste/g.stock*100)+'%" title="отход '+Math.round(g.waste)+' мм"></span>';
+      h += '</span><span class="kp-cutting-meta">'+g.items.join(' + ')+(g.waste>0?' (отход '+Math.round(g.waste)+')':'')+'</span></div>';
+    }
+    const full = Object.keys(cut.full||{}).filter(k=>cut.full[k]>0).map(k=>k+' × '+cut.full[k]).join(', ');
+    if(full) h += '<div class="kp-cutting-meta" style="margin-top:4px">Целые рейки без резки: '+full+'</div>';
+    return h+'</div>';
+  },
+  scheme(layout){
+    if(!layout.geo) return '<div style="padding:20px;text-align:center;color:#9aa8b5">Чертёж не сохранён — откройте помещение в калькуляторе S-дизайн и обновите КП</div>';
+    let h = SR2D(layout.geo, !!layout.showLen);
+    if(layout.showLen) h += SR.cutHtml('Схема нарезки — рейка', layout.geo.railCut) + SR.cutHtml('Схема нарезки — вставка', layout.geo.insCut);
+    return h;
+  },
   init3D(room, layout, container){
     if(!layout.geo) return null;
     if(!container || !container.clientWidth || !container.clientHeight){ setTimeout(()=>SR.init3D(room, layout, container), 150); return null; }
