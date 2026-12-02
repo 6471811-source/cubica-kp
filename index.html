@@ -748,6 +748,7 @@ return {L_in:L, W_in:W, railW, railH, gap, pitch, rotationDeg, perRailSegments, 
 
 /* ==================== 2D ==================== */
 function kpBuild2DScheme(layout, railHex){
+  if(layout && layout.isSrail) return SR.scheme(layout);
   const {L_in, W_in, polygon, isPolygon} = layout;
   const width = 800, height = 500;
   const paddingTop = 60, paddingBottom = 60, paddingLeft = 80, paddingRight = 80;
@@ -893,8 +894,101 @@ function makeWoodTexture(name){
   return t;
 }
 
+
+/* ==================== РЕЕЧНЫЙ ПОТОЛОК S-ДИЗАЙН (рисуется по геометрии из калькулятора) ==================== */
+let SR_N = 0;
+const RAIL_WALL_T=1.5,RAIL_FLANGE=5.0,HANGER_ROD=300;
+function darkenHex(n,f){const r=Math.round(((n>>16)&255)*f),g=Math.round(((n>>8)&255)*f),b=Math.round((n&255)*f);return (r<<16)|(g<<8)|b;}
+function makeRailAsBoxes(railW,railH,wallT,flange,length,material){const g=new THREE.Group();const halfW=railW/2;let f=flange;const maxF=halfW-wallT*1.2;if(f>maxF)f=maxF;const bottom=new THREE.Mesh(new THREE.BoxGeometry(length,wallT,railW-2*wallT),material);bottom.position.set(0,wallT/2,0);g.add(bottom);const leftWall=new THREE.Mesh(new THREE.BoxGeometry(length,railH,wallT),material);leftWall.position.set(0,railH/2,-halfW+wallT/2);g.add(leftWall);const rightWall=new THREE.Mesh(new THREE.BoxGeometry(length,railH,wallT),material);rightWall.position.set(0,railH/2,halfW-wallT/2);g.add(rightWall);const leftFlange=new THREE.Mesh(new THREE.BoxGeometry(length,wallT,f),material);leftFlange.position.set(0,railH-wallT/2,-halfW+f/2);g.add(leftFlange);const rightFlange=new THREE.Mesh(new THREE.BoxGeometry(length,wallT,f),material);rightFlange.position.set(0,railH-wallT/2,halfW-f/2);g.add(rightFlange);return g;}
+function reClipRect(poly,x0,y0,x1,y1){let out=poly;const E=[[p=>p[0]>=x0,(a,b)=>{const t=(x0-a[0])/(b[0]-a[0]);return[x0,a[1]+t*(b[1]-a[1])];}],[p=>p[0]<=x1,(a,b)=>{const t=(x1-a[0])/(b[0]-a[0]);return[x1,a[1]+t*(b[1]-a[1])];}],[p=>p[1]>=y0,(a,b)=>{const t=(y0-a[1])/(b[1]-a[1]);return[a[0]+t*(b[0]-a[0]),y0];}],[p=>p[1]<=y1,(a,b)=>{const t=(y1-a[1])/(b[1]-a[1]);return[a[0]+t*(b[0]-a[0]),y1];}]];for(const[ins,cut]of E){const inp=out;out=[];if(!inp.length)break;for(let i=0;i<inp.length;i++){const cur=inp[i],prev=inp[(i+inp.length-1)%inp.length];const ci=ins(cur),pi=ins(prev);if(ci){if(!pi)out.push(cut(prev,cur));out.push(cur);}else if(pi)out.push(cut(prev,cur));}}const r=[];for(const p of out){const q=r[r.length-1];if(!q||Math.abs(q[0]-p[0])>0.05||Math.abs(q[1]-p[1])>0.05)r.push(p);}if(r.length>1){const a=r[0],b=r[r.length-1];if(Math.abs(a[0]-b[0])<=0.05&&Math.abs(a[1]-b[1])<=0.05)r.pop();}return r;}
+function reArea(p){let s=0;for(let i=0,n=p.length;i<n;i++){const a=p[i],b=p[(i+1)%n];s+=a[0]*b[1]-b[0]*a[1];}return Math.abs(s)/2;}
+function rePlateGeo(pts,T){const sh=new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1])));const g=new THREE.ExtrudeGeometry(sh,{depth:T,bevelEnabled:false,curveSegments:1});g.rotateX(Math.PI/2);g.translate(0,T/2,0);return g;}
+
+function SR3D(CL,threeTilesGroup,threeHangersGroup){const{L_in,W_in,railW,railH,perRailSegments,perStringerSegments,polygon,colorHex,caps}=CL;const Lm=L_in/1000,Wm=W_in/1000;const railWm=railW/1000,railHm=railH/1000;const wallTm=RAIL_WALL_T/1000,flangeM=RAIL_FLANGE/1000;const carrierWm=CARRIER_W/1000,carrierHm=CARRIER_H/1000;const hangerRm=0.004,hangerHm=HANGER_ROD/1000;const xOff=-Lm/2,zOff=-Wm/2;
+const PG=CL.polyGrid;
+const EDGE=[];function addStrip(gx0,gx1,gy0,gy1,mat,h,yPos,fallback){const full=(gx1-gx0)*(gy1-gy0);const cl=reClipRect(PG,gx0,gy0,gx1,gy1);if(cl.length<3)return;const ar=reArea(cl);if(ar<1)return;{const wp=cl.map(q=>[(L_in/2+q[0]*CL.cosR-q[1]*CL.sinR)/1000+xOff,(W_in/2+q[0]*CL.sinR+q[1]*CL.cosR)/1000+zOff]);for(let a=0;a<wp.length;a++){const b2=wp[(a+1)%wp.length];EDGE.push(wp[a][0],-0.0006,wp[a][1],b2[0],-0.0006,b2[1],wp[a][0],h+0.0006,wp[a][1],b2[0],h+0.0006,b2[1]);}}if(ar>=full*0.995){fallback();return;}const pts=cl.map(q=>[(L_in/2+q[0]*CL.cosR-q[1]*CL.sinR)/1000+xOff,(W_in/2+q[0]*CL.sinR+q[1]*CL.cosR)/1000+zOff]);const m=new THREE.Mesh(rePlateGeo(pts,h),mat);m.position.y=yPos;threeTilesGroup.add(m);}let mRailOpts={side:THREE.DoubleSide};if(WOOD_COLORS[CL.colorKey]){mRailOpts.map=makeWoodTexture(CL.colorKey);mRailOpts.color=0xffffff;}else{mRailOpts.color=colorHex;}const mRail=new THREE.MeshLambertMaterial(mRailOpts);const mLip=new THREE.MeshLambertMaterial(Object.assign({},mRailOpts,{color:mRailOpts.map?0xc4c4c4:darkenHex(colorHex,0.84)}));function boxAt(gx0,gx1,gy0,gy1,h,yc,mat){const gxc=(gx0+gx1)/2,gyc=(gy0+gy1)/2;const m=new THREE.Mesh(new THREE.BoxGeometry((gx1-gx0)/1000,h,(gy1-gy0)/1000),mat);m.position.set((L_in/2+gxc*CL.cosR-gyc*CL.sinR)/1000+xOff,yc,(W_in/2+gxc*CL.sinR+gyc*CL.cosR)/1000+zOff);m.rotation.y=-Math.atan2(CL.sinR,CL.cosR);threeTilesGroup.add(m);}const mCarrier=new THREE.MeshLambertMaterial({color:0x8a97a6});const mHanger=new THREE.MeshLambertMaterial({color:0x3a4048});const mJoint=new THREE.MeshLambertMaterial({color:0xffd54f});const railY=0;const carrierYCenter=railHm+carrierHm/2;const hangerYCenter=railHm+carrierHm+hangerHm/2;const slabY=railHm+carrierHm+hangerHm+0.03;for(const rseg of perRailSegments){const lenM=rseg.len/1000;if(lenM<0.02)continue;const ux=rseg.ux,uz=rseg.uy;const railAngle=-Math.atan2(uz,ux);let cumM=0;const jointPositions=[];for(let i=0;i<rseg.pieces.length;i++){const remaining=rseg.len-cumM*1000;if(remaining<=1)break;let piece=rseg.pieces[i];if(piece>remaining)piece=remaining;const pieceM=piece/1000;const cxm=rseg.x0/1000+ux*(cumM+pieceM/2)+xOff;const czm=rseg.y0/1000+uz*(cumM+pieceM/2)+zOff;{const gA=rseg.gxa+cumM*1000;const lipCut=(i<rseg.pieces.length-1)?3:0;const pe=piece-lipCut;const peM=pe/1000;const cx2=rseg.x0/1000+ux*(cumM+peM/2)+xOff,cz2=rseg.y0/1000+uz*(cumM+peM/2)+zOff;if(CL.lip){const fy=rseg.gy1-CL.lip,lipH=railHm*0.45,lipYc=railHm-lipH/2;addStrip(gA,gA+pe,rseg.gy0,fy,mRail,railHm,railHm/2,()=>boxAt(gA,gA+pe,rseg.gy0,fy,railHm,railHm/2,mRail));addStrip(gA,gA+pe,fy,rseg.gy1,mLip,lipH,lipYc,()=>boxAt(gA,gA+pe,fy,rseg.gy1,lipH,lipYc,mLip));}else addStrip(gA,gA+pe,rseg.gy0,rseg.gy1,mRail,railHm,railHm/2,()=>{const grp=makeRailAsBoxes(railWm,railHm,wallTm,flangeM,peM,mRail);grp.position.set(cx2,railY,cz2);grp.rotation.y=railAngle;threeTilesGroup.add(grp);});}cumM+=pieceM;if(i<rseg.pieces.length-1)jointPositions.push(cumM);}for(const jx of jointPositions){const jg=rseg.gxa+jx*1000;const mYj=new THREE.MeshLambertMaterial({color:0xffd54f});const mBk=new THREE.MeshBasicMaterial({color:0x111111});const hy=railHm+0.0008;
+addStrip(jg-3,jg+3,rseg.gy0,rseg.gy1,mBk,0.001,-0.0007,()=>boxAt(jg-3,jg+3,rseg.gy0,rseg.gy1,0.001,-0.0007,mBk));
+addStrip(jg-2,jg+2,rseg.gy0,rseg.gy1,mYj,hy,hy/2,()=>boxAt(jg-2,jg+2,rseg.gy0,rseg.gy1,hy,hy/2,mYj));}
+if(caps){const capT=0.0015;const capGeo=new THREE.BoxGeometry(capT,railHm,railWm);const cap1=new THREE.Mesh(capGeo,mRail);cap1.position.set(rseg.x0/1000+ux*(capT/2)+xOff,railHm/2,rseg.y0/1000+uz*(capT/2)+zOff);cap1.rotation.y=railAngle;threeTilesGroup.add(cap1);const cap2=new THREE.Mesh(capGeo,mRail);cap2.position.set(rseg.x1/1000-ux*(capT/2)+xOff,railHm/2,rseg.y1/1000-uz*(capT/2)+zOff);cap2.rotation.y=railAngle;threeTilesGroup.add(cap2);}}{const ih=CL.icolorKey;let mo={side:THREE.DoubleSide};if(WOOD_COLORS[ih]){mo.map=makeWoodTexture(ih);mo.color=0xffffff;}else mo.color=CL.icolorHex;const mIns=new THREE.MeshLambertMaterial(mo);const gm=CL.gap/1000;for(const sg of (CL.perInsertSegments||[])){const lenM=sg.len/1000;if(lenM<0.02)continue;addStrip(sg.gxa,sg.gxa+sg.len,sg.gy0,sg.gy1,mIns,0.004,railHm*0.7,()=>{const m=new THREE.Mesh(new THREE.BoxGeometry(lenM,0.002,gm*0.98),mIns);m.position.set((sg.x0+sg.x1)/2000+xOff,railHm*0.7,(sg.y0+sg.y1)/2000+zOff);m.rotation.y=-Math.atan2(sg.uy,sg.ux);threeTilesGroup.add(m);});}}for(const sseg of perStringerSegments){for(const sg of sseg.segs){const lenM=sg.len/1000;if(lenM<0.02)continue;const cxM=(sg.x0+sg.x1)/2/1000+xOff;const czM=(sg.y0+sg.y1)/2/1000+zOff;const ux=sg.ux,uz=sg.uy;const strAngle=Math.atan2(ux,uz);const mesh=new THREE.Mesh(new THREE.BoxGeometry(carrierWm,carrierHm,lenM),mCarrier);mesh.position.set(cxM,carrierYCenter,czM);mesh.rotation.y=strAngle;threeTilesGroup.add(mesh);}}for(const t of (CL.t24Lines||[])){for(const sg of t.segs){const lenM=sg.len/1000;const hT=railHm+0.008;const m=new THREE.Mesh(new THREE.BoxGeometry(0.024,hT,lenM),new THREE.MeshLambertMaterial({color:darkenHex(colorHex,0.72)}));m.position.set((sg.x0+sg.x1)/2000+xOff,hT/2-0.007,(sg.y0+sg.y1)/2000+zOff);m.rotation.y=Math.atan2(sg.ux,sg.uy);threeTilesGroup.add(m);const ed=new THREE.Mesh(new THREE.BoxGeometry(0.026,0.0005,lenM),new THREE.MeshLambertMaterial({color:0x8b1a1a}));ed.position.set(m.position.x,railHm+0.0006,m.position.z);ed.rotation.y=m.rotation.y;threeTilesGroup.add(ed);}}
+if(EDGE.length){const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.Float32BufferAttribute(EDGE,3));threeTilesGroup.add(new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:0x1a1a1a})));}
+const hGeo=new THREE.CylinderGeometry(hangerRm,hangerRm,hangerHm,8);for(const t of (CL.t24Lines||[])){const tH=carrierHm+hangerHm-0.001;const tGeo=new THREE.CylinderGeometry(hangerRm,hangerRm,tH,8);for(const h of t.hangers){const mesh=new THREE.Mesh(tGeo,mHanger);mesh.position.set(h.x/1000+xOff,railHm+0.001+tH/2,h.y/1000+zOff);threeHangersGroup.add(mesh);}}for(const sseg of perStringerSegments){for(const h of sseg.hangers){const mesh=new THREE.Mesh(hGeo,mHanger);mesh.position.set(h.x/1000+xOff,hangerYCenter,h.y/1000+zOff);threeHangersGroup.add(mesh);}}}
+
+function SR2D(CL){if(!CL)return '';const SR_CLIP='sr-clip-'+(++SR_N);const{L_in,W_in,railW,gap,polygon,perRailSegments,perInsertSegments,perStringerSegments}=CL;const width=640,height=440,padding=60;const s=Math.min((width-2*padding)/L_in,(height-2*padding)/W_in);const drawWidth=L_in*s,drawHeight=W_in*s;const ox=(width-drawWidth)/2,oy=(height-drawHeight)/2;let polySvgPts=null;if(polygon)polySvgPts=polygon.map(p=>[ox+p[0]*s,oy+p[1]*s]);
+const ptsStr=polySvgPts?polySvgPts.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' '):'';
+let svg='<svg width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'" style="max-width:100%;height:auto;background:#f9f9f9;border:1px solid #e0e0e0;">';
+svg+='<defs><clipPath id="'+SR_CLIP+'" clipPathUnits="userSpaceOnUse">'+(polygon?'<polygon points="'+ptsStr+'"/>':'<rect x="'+ox+'" y="'+oy+'" width="'+drawWidth+'" height="'+drawHeight+'"/>')+'</clipPath></defs>';
+svg+=polygon?'<polygon points="'+ptsStr+'" fill="white"/>':'<rect x="'+ox+'" y="'+oy+'" width="'+drawWidth+'" height="'+drawHeight+'" fill="white"/>';
+svg+='<g clip-path="url(#'+SR_CLIP+')">';
+const hex=h=>'#'+h.toString(16).padStart(6,'0');
+const railFill=hex(CL.colorHex),insFill=hex(CL.icolorHex);
+const line=(sg,w,col,extra)=>'<line x1="'+(ox+sg.x0*s).toFixed(2)+'" y1="'+(oy+sg.y0*s).toFixed(2)+'" x2="'+(ox+sg.x1*s).toFixed(2)+'" y2="'+(oy+sg.y1*s).toFixed(2)+'" stroke="'+col+'" stroke-width="'+w.toFixed(2)+'" stroke-linecap="butt"'+(extra||'')+'/>';
+const railPx=Math.max(railW*s,1.2),insPx=Math.max(gap*s,0.8);
+// рейки: тонкий контур, чтобы ряды были различимы при стыке встык
+for(const r of perRailSegments)svg+=line(r,railPx,railFill);
+for(const r of perRailSegments){const nx=-r.uy,ny=r.ux;for(const side of [-1,1]){const off=side*railW/2;svg+='<line x1="'+(ox+(r.x0+nx*off)*s).toFixed(2)+'" y1="'+(oy+(r.y0+ny*off)*s).toFixed(2)+'" x2="'+(ox+(r.x1+nx*off)*s).toFixed(2)+'" y2="'+(oy+(r.y1+ny*off)*s).toFixed(2)+'" stroke="rgba(0,0,0,.28)" stroke-width="0.6"/>';}}
+if(CL.lip){const lw=Math.max(CL.lip*s,0.8);const off=railW/2-CL.lip/2;for(const r of perRailSegments){const nx=-r.uy*off,ny=r.ux*off;svg+='<line x1="'+(ox+(r.x0+nx)*s).toFixed(2)+'" y1="'+(oy+(r.y0+ny)*s).toFixed(2)+'" x2="'+(ox+(r.x1+nx)*s).toFixed(2)+'" y2="'+(oy+(r.y1+ny)*s).toFixed(2)+'" stroke="rgba(0,0,0,.28)" stroke-width="'+lw.toFixed(2)+'"/>';}}
+for(const r of perInsertSegments)svg+=line(r,insPx,insFill);
+for(const rseg of perRailSegments){const sx0=ox+rseg.x0*s,sy0=oy+rseg.y0*s,sx1=ox+rseg.x1*s,sy1=oy+rseg.y1*s;const deg=Math.atan2(sy1-sy0,sx1-sx0)*180/Math.PI;let acc=0;const pcs=rseg.pieces||[];for(let i=0;i<pcs.length;i++){const piece=pcs[i];const t0=acc/rseg.len,t1=(acc+piece)/rseg.len;const cxa=sx0+(sx1-sx0)*t0,cya=sy0+(sy1-sy0)*t0;const cxb=sx0+(sx1-sx0)*t1,cyb=sy0+(sy1-sy0)*t1;if(i<pcs.length-1){if(false){const lw=Math.max(CL.lip*s,2),rw=Math.max(railW*s*0.96,2);svg+='<g transform="translate('+cxb.toFixed(2)+','+cyb.toFixed(2)+') rotate('+deg.toFixed(2)+')"><rect x="'+(-lw).toFixed(2)+'" y="'+(-rw/2).toFixed(2)+'" width="'+lw.toFixed(2)+'" height="'+rw.toFixed(2)+'" fill="#ffd54f" stroke="#333" stroke-width=".6"/></g>';}else svg+='<circle cx="'+cxb.toFixed(2)+'" cy="'+cyb.toFixed(2)+'" r="3.2" fill="#ffd54f" stroke="#333" stroke-width="1"/>';}const mx=(cxa+cxb)/2,my=(cya+cyb)/2;if(Math.hypot(cxb-cxa,cyb-cya)>26&&railPx>=8&&(Math.abs(rseg.ux)<1e-6||Math.abs(rseg.uy)<1e-6))svg+='<g transform="translate('+mx.toFixed(1)+','+my.toFixed(1)+') rotate('+deg.toFixed(2)+')"><text text-anchor="middle" dy="3" font-size="8.5" font-weight="700" fill="#1a1a2e" style="paint-order:stroke;stroke:#ffffff;stroke-width:2.5px;stroke-linejoin:round;">'+piece+'</text></g>';acc+=piece;}}
+for(const t of (CL.t24Lines||[])){const fillT='#'+darkenHex(CL.colorHex,0.72).toString(16).padStart(6,'0');for(const sg of t.segs){const q=(ox+sg.x0*s).toFixed(2)+'" y1="'+(oy+sg.y0*s).toFixed(2)+'" x2="'+(ox+sg.x1*s).toFixed(2)+'" y2="'+(oy+sg.y1*s).toFixed(2);svg+='<line x1="'+q+'" stroke="#8b1a1a" stroke-width="10" stroke-linecap="butt"/><line x1="'+q+'" stroke="'+fillT+'" stroke-width="6" stroke-linecap="butt"/>';const ey=Math.min(sg.y0,sg.y1);const ex=(ey===sg.y0?sg.x0:sg.x1);svg+='<text x="'+(ox+ex*s).toFixed(1)+'" y="'+(oy+ey*s-7).toFixed(1)+'" text-anchor="middle" font-size="9" font-weight="700" fill="#8b1a1a">Т24</text>';}for(const h of t.hangers)svg+='<circle cx="'+(ox+h.x*s).toFixed(2)+'" cy="'+(oy+h.y*s).toFixed(2)+'" r="2.6" fill="#3a4048"/>';}
+for(const sseg of perStringerSegments){for(const sg of sseg.segs){svg+='<line x1="'+(ox+sg.x0*s).toFixed(2)+'" y1="'+(oy+sg.y0*s).toFixed(2)+'" x2="'+(ox+sg.x1*s).toFixed(2)+'" y2="'+(oy+sg.y1*s).toFixed(2)+'" stroke="#4d5866" stroke-width="2" stroke-dasharray="6 3" stroke-linecap="round" opacity=".85"/>';}for(const h of sseg.hangers)svg+='<circle cx="'+(ox+h.x*s).toFixed(2)+'" cy="'+(oy+h.y*s).toFixed(2)+'" r="2.6" fill="#3a4048"/>';}
+svg+='</g>';
+if(polygon)svg+='<polygon points="'+ptsStr+'" fill="none" stroke="#333" stroke-width="2"/>';else{svg+='<rect x="'+ox+'" y="'+oy+'" width="'+drawWidth+'" height="'+drawHeight+'" fill="none" stroke="#333" stroke-width="2"/>';svg+='<text x="'+(ox+drawWidth/2)+'" y="'+(oy-12)+'" text-anchor="middle" font-size="12" fill="#333" font-weight="600">'+L_in+' мм</text>';svg+='<text x="'+(ox-12)+'" y="'+(oy+drawHeight/2)+'" text-anchor="middle" font-size="12" fill="#333" font-weight="600" transform="rotate(-90 '+(ox-12)+' '+(oy+drawHeight/2)+')">'+W_in+' мм</text>';}
+if(polygon&&polygon.length>=3&&polygon.length<=24){let cxP=0,cyP=0;for(const p of polygon){cxP+=p[0];cyP+=p[1];}cxP/=polygon.length;cyP/=polygon.length;const cxScr=ox+cxP*s,cyScr=oy+cyP*s;for(let i=0;i<polygon.length;i++){const a=polygon[i],b=polygon[(i+1)%polygon.length];const len=Math.round(Math.hypot(b[0]-a[0],b[1]-a[1]));if(len<300)continue;const px=ox+(a[0]+b[0])/2*s,py=oy+(a[1]+b[1])/2*s;let ang=Math.atan2((b[1]-a[1])*s,(b[0]-a[0])*s)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;const nx=px-cxScr,ny=py-cyScr;const nl=Math.hypot(nx,ny)||1;const tx=px+nx/nl*18,ty=py+ny/nl*18;svg+='<g transform="translate('+tx.toFixed(1)+' '+ty.toFixed(1)+') rotate('+ang.toFixed(2)+')"><text text-anchor="middle" font-size="11" font-weight="800" fill="#c00000" style="paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round;">'+len+' мм</text></g>';}}
+svg+='</svg>';return svg;}
+
+
+const SR = {
+  layoutRoom(room){ const g=room.geo||null; return {isSrail:true, geo:g, L_in:num(room.L_in,g?g.L_in:0), W_in:num(room.W_in,g?g.W_in:0), railW:num(room.railW,100), railH:num(room.railH,10), gap:num(room.gap,0), polygon:room.polygon||null, isPolygon:!!room.polygon}; },
+  scheme(layout){ if(!layout.geo) return '<div style="padding:20px;text-align:center;color:#9aa8b5">Чертёж не сохранён — откройте помещение в калькуляторе S-дизайн и обновите КП</div>'; return SR2D(layout.geo); },
+  init3D(room, layout, container){
+    if(!layout.geo) return null;
+    if(!container || !container.clientWidth || !container.clientHeight){ setTimeout(()=>SR.init3D(room, layout, container), 150); return null; }
+    const CL = layout.geo;
+    const canvas = document.createElement('canvas');
+    canvas.style.display='block'; canvas.style.width='100%'; canvas.style.height='100%';
+    container.innerHTML=''; container.appendChild(canvas);
+    const W = container.clientWidth || 480, H = container.clientHeight || 300;
+    const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); renderer.setSize(W, H, false);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, W/H, 0.05, 200);
+    const Lm = Math.max(CL.L_in,1)/1000, Wm = Math.max(CL.W_in,1)/1000, railHm = CL.railH/1000, s = Math.max(Lm, Wm, 1);
+    const cy = railHm + CARRIER_H/2000;
+    camera.position.set(Lm*0.9, cy+s*0.7, Wm*1.2); camera.lookAt(0, cy, 0);
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true; controls.dampingFactor = 0.06; controls.autoRotate = true; controls.autoRotateSpeed = 1.2; controls.enableZoom = true; controls.enablePan = false; controls.target.set(0, cy, 0);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+    const d1 = new THREE.DirectionalLight(0xffffff, 0.75); d1.position.set(6,12,8); scene.add(d1);
+    const d2 = new THREE.DirectionalLight(0xffffff, 0.35); d2.position.set(-8,8,-6); scene.add(d2);
+    const d3 = new THREE.DirectionalLight(0xffffff, 0.3); d3.position.set(0,-5,0); scene.add(d3);
+    const pivot = new THREE.Group(); scene.add(pivot);
+    const g1 = new THREE.Group(), g2 = new THREE.Group(); pivot.add(g1); pivot.add(g2);
+    SR3D(CL, g1, g2);
+    let rafId;
+    function loop(){ rafId = requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); }
+    loop();
+    return { dispose(){ cancelAnimationFrame(rafId); renderer.dispose(); } };
+  },
+  statsHtml(room, layout){
+    const g = layout.geo || {};
+    const names = {s:'S-дизайн', ao:'Немецкий дизайн, открытый', ac:'Немецкий дизайн, закрытый'};
+    const row = (a,b)=>'<div class="row"><span class="lb">'+a+'</span><span class="vl">'+b+'</span></div>';
+    const area = num(room.areaM2,0) > 0 ? num(room.areaM2,0) : (num(room.L_in,0)*num(room.W_in,0))/1e6;
+    let h = '';
+    if(room.polygon){ h += row('Форма','Непрямоугольная'); }
+    else { h += row('Длина', room.L_in+' мм'); h += row('Ширина', room.W_in+' мм'); }
+    h += row('Площадь', area.toFixed(2).replace('.',',')+' м²');
+    h += row('Дизайн', names[room.design] || 'S-дизайн');
+    h += row('Рейка', layout.railW+' мм');
+    if(num(room.gap,0)>0) h += row('Вставка', layout.gap+' мм');
+    h += row('Цвет', escapeHtml(room.colorLabel || room.color || ''));
+    return h;
+  }
+};
+
 /* ==================== 3D ==================== */
 function kpInit3D(room, layout, container){
+  if(layout && layout.isSrail) return SR.init3D(room, layout, container);
   if(layout && layout.isArmstrong) return ARM.init3D(room, layout, container);
   if(!container || !container.clientWidth || !container.clientHeight){
     setTimeout(()=>kpInit3D(room, layout, container), 150);
@@ -1477,7 +1571,7 @@ return {layoutRoom, init3D, statsHtml};
 })();
 
 function isArmstrongRoom(room){ return !!(room && room.kind === 'armstrong'); }
-function getRoomLayout(room){ return isArmstrongRoom(room) ? ARM.layoutRoom(room) : recalcLayout(room); }
+function getRoomLayout(room){ if(room && room.kind === 'srail') return SR.layoutRoom(room); return isArmstrongRoom(room) ? ARM.layoutRoom(room) : recalcLayout(room); }
 
 
 /* ==================== РЕЙКИ ==================== */
@@ -1497,6 +1591,7 @@ function normalizeRailLabel(label){
 
 /* ==================== HTML КАРТОЧКИ ==================== */
 function buildRoomStatsHtml(room, layout){
+  if(layout && layout.isSrail) return SR.statsHtml(room, layout);
   if(layout && layout.isArmstrong) return ARM.statsHtml(room, layout);
   const areaRaw = num(room.areaM2, 0);
   const area = areaRaw > 0 ? areaRaw : (num(room.L_in,0) * num(room.W_in,0)) / 1e6;
@@ -1745,6 +1840,14 @@ kp.paidAt = raw.paidAt || null;
         room.hangers = r.hangers;
         room.hangerHeight = r.hangerHeight;
       }
+      // Реечный потолок S-дизайн: чертёж по геометрии из калькулятора
+      const srByRows = Array.isArray(r.rows) && r.rows.some(x => x && /^sr\./.test(String(x.role||'')));
+      if(String(raw.type||'').toLowerCase() === 'srail' || r.kind === 'srail' || srByRows){
+        room.kind = 'srail';
+        room.geo = r.geo || null;
+        room.design = r.design || 's';
+        room.railW = num(r.railW, 100); room.railH = num(r.railH, 10); room.gap = num(r.gap, 0);
+      }
       // Грильято: рисуется как Армстронг (сетка 600×600), вместо плиты — решётка
       const grByRows = Array.isArray(r.rows) && r.rows.some(x => x && /^gr\./.test(String(x.role||'')));
       if(String(raw.type||'').toLowerCase() === 'grilyato' || r.system === 'grilyato' || r.grSys || grByRows){
@@ -1773,6 +1876,7 @@ kp.paidAt = raw.paidAt || null;
   kp.rooms = rooms;
   kp.isArmstrong = rooms.length > 0 && rooms.every(r => r.kind === 'armstrong');
   kp.isGrilyato = kp.isArmstrong && rooms.every(r => r.grilyato);
+  kp.isSrail = rooms.length > 0 && rooms.every(r => r.kind === 'srail');
   kp.sysName = kp.isGrilyato ? 'Грильято' : 'Армстронг';
   // бренд КП: явно из счёта (i5) или по калькулятору — Армстронг → Armstrong.by, остальное → CUBICA
   kp.brand = (raw && (raw.brand === 'armstrong' || raw.brand === 'cubica')) ? raw.brand : ((kp.isArmstrong && !kp.isGrilyato) ? 'armstrong' : 'cubica');
@@ -2032,7 +2136,7 @@ async function downloadLayoutPdf(kp, onProgress){
     host.innerHTML =
       '<div class="lp-page">'+
         '<div class="lp-head"><div class="t">'+(n>1?(i+1)+'. ':'')+escapeHtml(room.name || ('Помещение '+(i+1)))+'</div>'+
-          '<div class="s">Раскладка '+(kp.isArmstrong?'потолка '+kp.sysName:'потолка CUBICA')+'<br>'+escapeHtml(kp.invoiceNumber||'')+' · '+dateStr+'</div></div>'+
+          '<div class="s">Раскладка '+(kp.isArmstrong?'потолка '+kp.sysName:(kp.isSrail?'реечного потолка S-дизайн':'потолка CUBICA'))+'<br>'+escapeHtml(kp.invoiceNumber||'')+' · '+dateStr+'</div></div>'+
         '<div class="lp-stats">'+buildRoomStatsHtml(room, layout)+'</div>'+
         '<div class="lp-2d">'+kpBuild2DScheme(layout, getRailHex(room.color))+'</div>'+
         '<div class="lp-spec"><div class="title">Спецификация помещения</div><table>'+rowsHtml+'</table></div>'+
@@ -2166,7 +2270,7 @@ const rowsHtml = kp.rows.length ? kp.rows.map(r => {
     '<div class="kp-contacts">E-mail: <a href="mailto:7527073@armstrong.by">7527073@armstrong.by</a></div>'+
     '<div class="kp-actions" style="margin-top:8px"><a class="kp-btn montage" href="tel:+375336374064">📞 Позвонить монтажнику</a></div>'+
     '<div class="kp-montage-note">Если Вас интересуют услуги монтажа, профессиональный монтаж '+(kp.isArmstrong?'потолка '+kp.sysName:'рейки')+' — <b>Сергей</b>.</div>'+
-    '<div class="kp-foot">© '+(kp.brand==='armstrong'?'ARMSTRONG.BY':'CUBICA.BY')+' · '+(kp.isArmstrong?'Потолок '+kp.sysName:'Кубическая рейка')+' · Контактное лицо: Вероника</div>';
+    '<div class="kp-foot">© '+(kp.brand==='armstrong'?'ARMSTRONG.BY':'CUBICA.BY')+' · '+(kp.isArmstrong?'Потолок '+kp.sysName:(kp.isSrail?'Реечный потолок S-дизайн':'Кубическая рейка'))+' · Контактное лицо: Вероника</div>';
 
   document.getElementById('kp-content').innerHTML = html;
 
