@@ -1846,7 +1846,12 @@ kp.paidAt = raw.paidAt || null;
       if(Array.isArray(r.rows)){
         room.rows = r.rows.filter(x => x && x.label != null).map(x => {
           const o = { label: String(x.label), qty: num(x.qty, 0), unit: x.unit || 'шт.' };
-          if(x.role) o.role = String(x.role);
+          if(x.role){
+            o.role = String(x.role);
+            // фактическая позиция из счёта (i5) вместо базовой по роли
+            const fr = (kp.rows||[]).find(q => q && q.role === o.role && q.label);
+            if(fr) o.label = String(fr.label);
+          }
           return o;
         });
       }
