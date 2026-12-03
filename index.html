@@ -1849,8 +1849,9 @@ kp.paidAt = raw.paidAt || null;
           if(x.role){
             o.role = String(x.role);
             // фактическая позиция из счёта (i5) вместо базовой по роли
-            const fr = (kp.rows||[]).find(q => q && q.role === o.role && q.label);
-            if(fr) o.label = String(fr.label);
+            // только если роль в счёте однозначна (одна строка); иначе оставляем как есть
+            const frs = (kp.rows||[]).filter(q => q && q.role === o.role && q.label);
+            if(frs.length === 1) o.label = String(frs[0].label);
           }
           return o;
         });
