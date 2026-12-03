@@ -1865,7 +1865,7 @@ kp.paidAt = raw.paidAt || null;
       }
       // Реечный потолок S-дизайн: чертёж по геометрии из калькулятора
       const srByRows = Array.isArray(r.rows) && r.rows.some(x => x && /^sr\./.test(String(x.role||'')));
-      if(String(raw.type||'').toLowerCase() === 'srail' || String(raw.type||'').toLowerCase() === 'facade' || r.kind === 'srail' || srByRows){
+      if(String(raw.type||'').toLowerCase() === 'srail' || String(raw.type||'').toLowerCase() === 'facade' || r.kind === 'srail' || srByRows || (r.geo && r.geo.perRailSegments)){
         room.kind = 'srail';
         room.geo = r.geo || null;
         room.design = r.design || 's';
@@ -1900,7 +1900,7 @@ kp.paidAt = raw.paidAt || null;
   kp.isArmstrong = rooms.length > 0 && rooms.every(r => r.kind === 'armstrong');
   kp.isGrilyato = kp.isArmstrong && rooms.every(r => r.grilyato);
   kp.isSrail = rooms.length > 0 && rooms.every(r => r.kind === 'srail');
-  kp.isFacade = kp.isSrail && String((raw&&raw.type)||'').toLowerCase() === 'facade';
+  kp.isFacade = kp.isSrail && (String((raw&&raw.type)||'').toLowerCase() === 'facade' || rooms.every(r => r.geo && r.geo.facade));
   kp.sysName = kp.isGrilyato ? 'Грильято' : 'Армстронг';
   // бренд КП: явно из счёта (i5) или по калькулятору — Армстронг → Armstrong.by, остальное → CUBICA
   kp.brand = (raw && (raw.brand === 'armstrong' || raw.brand === 'cubica')) ? raw.brand : ((kp.isArmstrong && !kp.isGrilyato) ? 'armstrong' : 'cubica');
