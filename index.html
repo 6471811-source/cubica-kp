@@ -1968,7 +1968,7 @@ function buildInvoiceHtml(kp){
   const rows = kp.rows || [];
 
   const invNo = kp.invoiceNumber || ('СЧ-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-001');
-  const invDate = new Date().toLocaleDateString('ru-RU');
+  const invDate = (function(){const m=String(kp.invoiceDate||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'.'+m[2]+'.'+m[1]:new Date().toLocaleDateString('ru-RU');})();
 
   const deliveryText = deal.delivery === 'pickup'
     ? 'Самовывоз: ' + (COMPANY.pickupAddress || '')
@@ -2135,6 +2135,7 @@ async function downloadInvoicePdf(kp){
 
   const safeNo = String(kp.invoiceNumber || '').replace(/[^\w\-]/g,'');
   doc.save('CUBICA_' + (safeNo || 'invoice') + '.pdf');
+  try{ const tk = new URLSearchParams(location.search).get('s'); if(tk) fetch(SHORT_URL + '/event/' + encodeURIComponent(tk), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({type:'download'}), keepalive:true}).catch(()=>{}); }catch(e){}
 }
 
 /* ==================== PDF РАСКЛАДКИ (после оплаты) ==================== */
@@ -2153,7 +2154,7 @@ async function downloadLayoutPdf(kp, onProgress){
   const doc = new jsPDF({orientation:'portrait', unit:'mm', format:'a4'});
   const PW = 210, PH = 297, MARGIN = 8;
   const n = kp.rooms.length;
-  const dateStr = new Date().toLocaleDateString('ru-RU');
+  const dateStr = (function(){const m=String(kp.invoiceDate||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'.'+m[2]+'.'+m[1]:new Date().toLocaleDateString('ru-RU');})();
   for(let i = 0; i < n; i++){
     if(onProgress) onProgress(i+1, n);
     const room = kp.rooms[i];
